@@ -227,3 +227,235 @@ plt.plot(t, x_rec, '--', label="Reconstructed")
 plt.legend()
 plt.title("Reconstruction using ICFT")
 plt.show()
+
+
+# =====================================================
+# LINEARITY TEST USING PIECEWISE SIGNAL
+# =====================================================
+# F{ax1​(t)+bx2​(t)}=aF{x1​(t)}+bF{x2​(t)}
+
+# Define piecewise signal:
+# x(t) = 1 for |t|<=0.5, 0.5 for 0.5<|t|<1, 0 otherwise
+def piecewise_signal(t):
+    return np.where(np.abs(t) <= 0.5, 1,
+           np.where((np.abs(t) > 0.5) & (np.abs(t) < 1), 0.5, 0))
+
+
+# Create two signals
+x1 = piecewise_signal(t)
+x2 = piecewise_signal(t - 0.8)  # shifted version
+
+# Scalars
+a = 1.5
+b = -0.6
+
+# Individual CFTs
+comp1 = CompositeSignal(t)
+comp1.add_component(x1)
+cft1 = CFTAnalyzer(comp1, t, frequencies)
+X1_real, X1_imag = cft1.compute_cft()
+
+comp2 = CompositeSignal(t)
+comp2.add_component(x2)
+cft2 = CFTAnalyzer(comp2, t, frequencies)
+X2_real, X2_imag = cft2.compute_cft()
+
+# Left side: CFT of a*x1 + b*x2
+comp_linear = CompositeSignal(t)
+comp_linear.add_component(a*x1)
+comp_linear.add_component(b*x2)
+cft_linear = CFTAnalyzer(comp_linear, t, frequencies)
+XL_real, XL_imag = cft_linear.compute_cft()
+
+# Right side: a*X1 + b*X2
+XR_real = a*X1_real + b*X2_real
+XR_imag = a*X1_imag + b*X2_imag
+
+# Compare magnitude spectra
+mag_left = np.sqrt(XL_real**2 + XL_imag**2)
+mag_right = np.sqrt(XR_real**2 + XR_imag**2)
+
+plt.plot(frequencies, mag_left, label="CFT{a x1 + b x2}")
+plt.plot(frequencies, mag_right, '--', label="a X1 + b X2")
+plt.legend()
+plt.title("Linearity Test of CFT (Piecewise Signal)")
+plt.xlabel("Frequency")
+plt.ylabel("Magnitude")
+plt.grid(True)
+plt.show()
+
+# Maximum numerical error
+error = np.max(np.abs(mag_left - mag_right))
+print("Maximum numerical error:", error)
+
+# =====================================================
+# LINEARITY TEST EXAMPLE 2
+# =====================================================
+
+# Create two composite signals
+x1 = CompositeSignal(t)
+x1.add_component(gen.sine(1, 2))
+x1.add_component(gen.square(0.5, 5))
+
+x2 = CompositeSignal(t)
+x2.add_component(gen.cosine(0.7, 3))
+x2.add_component(gen.triangle(0.5, 1))
+
+a, b = 1.5, -0.6
+
+# Left side: CFT{a*x1 + b*x2}
+comp_linear = CompositeSignal(t)
+comp_linear.add_component(a*np.array(x1.values()))
+comp_linear.add_component(b*np.array(x2.values()))
+cft_linear = CFTAnalyzer(comp_linear, t, frequencies)
+XL_real, XL_imag = cft_linear.compute_cft()
+
+# Right side: a*X1 + b*X2
+cft1 = CFTAnalyzer(x1, t, frequencies)
+cft2 = CFTAnalyzer(x2, t, frequencies)
+X1_real, X1_imag = cft1.compute_cft()
+X2_real, X2_imag = cft2.compute_cft()
+XR_real = a*X1_real + b*X2_real
+XR_imag = a*X1_imag + b*X2_imag
+
+# Compare
+mag_left = np.sqrt(XL_real**2 + XL_imag**2)
+mag_right = np.sqrt(XR_real**2 + XR_imag**2)
+plt.plot(frequencies, mag_left, label="CFT{a*x1 + b*x2}")
+plt.plot(frequencies, mag_right, '--', label="a*X1 + b*X2")
+plt.title("Linearity of CTFT")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+
+# x(t−t0​)⟷X(f)e−j2πft0​
+# =====================================================
+# TIME SHIFTING
+# =====================================================
+
+x2 = CompositeSignal(t)
+
+# 1. Pulse from t=0 to t=0.5
+x2.add_component(gen.pulse(0, 0.5))
+
+# 2. Square wave, amplitude=1, frequency=1 Hz
+x2.add_component(gen.square(1, 1))
+
+# 3. Rectangular window, width=1
+x2.add_component(gen.rectangular(1))
+
+
+x_t = x2.values()  # returns the sum of all components
+
+t_shift = 3.0
+shift_samples = int(t_shift / (t[1] - t[0]))
+
+# Create a new CompositeSignal for shifted version
+x2_shifted = CompositeSignal(t)
+
+# Shift each component individually
+for comp in x2.components:  # your class stores components here
+    x2_shifted.add_component(np.roll(comp, shift_samples))
+
+cft_original = CFTAnalyzer(x2, t, frequencies)
+cft_shifted = CFTAnalyzer(x2_shifted, t, frequencies)
+
+real_o, imag_o = cft_original.compute_cft()
+real_s, imag_s = cft_shifted.compute_cft()
+
+mag_o = np.sqrt(real_o**2 + imag_o**2)
+mag_s = np.sqrt(real_s**2 + imag_s**2)
+
+# Plot
+plt.plot(frequencies, mag_o, label="Original")
+plt.plot(frequencies, mag_s, '--', label="Time-Shifted")
+plt.title("Time Shifting Property: Composite Signal")
+plt.xlabel("Frequency (Hz)")
+plt.ylabel("|CFT|")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+# =====================================================
+# SOME NORMAL SHIFTING
+# =====================================================
+# x = CompositeSignal(t)
+
+# # --- 1. 0.5*RECT((t-5)/3) ---
+# width = 3  # width after scaling
+# rect_signal = 0.5 * gen.rectangular(width)
+
+# # Time shift: t_shift = 5 seconds
+# t_shift_rect = 5
+# shift_samples_rect = int(t_shift_rect / (t[1] - t[0]))
+# rect_signal_shifted = np.roll(rect_signal, shift_samples_rect)
+
+# x.add_component(rect_signal_shifted)
+
+# # --- 2. 0.7*SQUARE(2*(t-7)) ---
+# amplitude = 0.7
+# frequency = 2  # because SQUARE(2*(t-7)) doubles frequency
+# square_signal = amplitude * gen.square(1, frequency)  # base amplitude 1 scaled by 0.7
+
+# # Time shift: t_shift = 7 seconds
+# t_shift_square = 7
+# shift_samples_square = int(t_shift_square / (t[1] - t[0]))
+# square_signal_shifted = np.roll(square_signal, shift_samples_square)
+
+# x.add_component(square_signal_shifted)
+
+# # --- 3. Get final composite signal ---
+# x_t = x.values()
+
+# # --- 4. Plot ---
+# plt.plot(t, x_t)
+# plt.title("x(t) = 0.5*RECT((t-5)/3) + 0.7*SQUARE(2*(t-7))")
+# plt.xlabel("Time (s)")
+# plt.ylabel("Amplitude")
+# plt.grid(True)
+# plt.show()
+
+
+# x(t)ej2πf0​t⟷X(f−f0​)
+# =====================================================
+# FREQUENCY SHIFTING WITHOUT np.exp
+# =====================================================
+
+f_shift = 2.0  # frequency shift in Hz
+
+# Create a new CompositeSignal for the frequency-shifted version
+x2_freq_shifted = CompositeSignal(t)
+
+# Multiply each component of the original composite signal by cos + j*sin
+for comp in x2.components:  # x2 has pulse + square + rectangular
+    comp_real = comp * np.cos(2 * np.pi * f_shift * t)
+    comp_imag = comp * np.sin(2 * np.pi * f_shift * t)
+    
+    # Store as complex array: real + j*imag
+    comp_freq_shifted = comp_real + 1j * comp_imag
+    x2_freq_shifted.add_component(comp_freq_shifted)
+
+# Compute CFTs
+cft_original = CFTAnalyzer(x2, t, frequencies)
+cft_shifted = CFTAnalyzer(x2_freq_shifted, t, frequencies)
+
+real_o, imag_o = cft_original.compute_cft()
+real_s, imag_s = cft_shifted.compute_cft()
+
+# Magnitude spectra
+mag_o = np.sqrt(real_o**2 + imag_o**2)
+mag_s = np.sqrt(real_s**2 + imag_s**2)
+
+# Plot
+plt.figure(figsize=(10,5))
+plt.plot(frequencies, mag_o, label="Original")
+plt.plot(frequencies, mag_s, '--', label="Frequency-Shifted")
+plt.title("Frequency Shifting Property (Without np.exp)")
+plt.xlabel("Frequency (Hz)")
+plt.ylabel("|CFT|")
+plt.legend()
+plt.grid(True)
+plt.show()
+
+

@@ -49,8 +49,8 @@ class CFT2D:
         # u_values = np.linspace(-1,1,len(self.x))
         # v_values = np.linspace(-1,1,len(self.y))
 
-        u_values = np.linspace(-1,1,225)
-        v_values = np.linspace(-1,1,225)
+        u_values = np.linspace(-15,15,225)
+        v_values = np.linspace(-15,15,225)
 
         real_part = np.zeros((len(v_values), len(u_values)))
         imaginary_part = np.zeros((len(v_values), len(u_values)))
@@ -160,7 +160,7 @@ real, imag = cft2d.compute_cft()
 cft2d.plot_magnitude()
 
 filt = FrequencyFilter()
-real_f, imag_f = filt.low_pass(real, imag, cutoff=40)
+real_f, imag_f = filt.low_pass(real, imag, cutoff=120)
 
 icft2d = InverseCFT2D(real_f, imag_f, img.x, img.y)
 denoised = icft2d.reconstruct()
